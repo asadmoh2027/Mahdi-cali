@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,14 +52,19 @@ val OFFICIAL_TERMS = listOf("Term 1", "Term 2")
 fun ExamsScreen(
     exams: List<Exam>,
     classes: List<SchoolClass>,
+    students: List<Student> = emptyList(),
     currentUser: com.example.data.User? = null,
     onAddExamClick: (Long, String, String, Double, Double, String) -> Unit,
     onUpdateExamClick: (Exam) -> Unit,
     onEditMarksClick: (Exam) -> Unit,
     onDeleteExamClick: (Long) -> Unit,
+    onDownloadMarksTemplateClick: (Long) -> Unit = {},
+    onUploadMarksCsvClick: (Long, String, (Int, Int, String) -> Unit) -> Unit = { _, _, cb -> cb(0, 0, "") },
     onBackClick: () -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var showUploadDialog by remember { mutableStateOf(false) }
+    var uploadTargetExam by remember { mutableStateOf<Exam?>(null) }
     var examToEdit by remember { mutableStateOf<Exam?>(null) }
     var examToDelete by remember { mutableStateOf<Exam?>(null) }
 
@@ -86,6 +93,23 @@ fun ExamsScreen(
                 navigationIcon = {
                     IconButton(onClick = onBackClick) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                actions = {
+                    if (visibleExams.isNotEmpty()) {
+                        IconButton(
+                            onClick = {
+                                uploadTargetExam = visibleExams.firstOrNull()
+                                showUploadDialog = true
+                            },
+                            modifier = Modifier.testTag("exams_upload_marks_action")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FileUpload,
+                                contentDescription = "Soo Geli Dhibcaha (CSV)",
+                                tint = Color.White
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -120,6 +144,57 @@ fun ExamsScreen(
                     Text("No exams or subjects created yet for your classes. Tap '+' to add a subject/exam.", color = MutedText, fontSize = 13.sp)
                 }
             } else {
+                // Quick banner to upload exam marks from CSV / Excel
+                Card(
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = TealContainer.copy(alpha = 0.75f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Soo Geli Dhibcaha (CSV)",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = TealDark
+                            )
+                            Text(
+                                text = "Fayl CSV ah ama Excel ka soo shub dhibcaha fasalka hal mar",
+                                fontSize = 11.sp,
+                                color = DarkText
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                uploadTargetExam = visibleExams.firstOrNull()
+                                showUploadDialog = true
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("exams_upload_marks_banner_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.FileUpload,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Upload", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(visibleExams, key = { it.id }) { exam ->
                         val clsName = classes.find { it.id == exam.classId }?.name ?: "Unknown Class"
@@ -262,6 +337,19 @@ fun ExamsScreen(
                         Text("Jooji")
                     }
                 }
+            )
+        }
+
+        if (showUploadDialog) {
+            UploadMarksDialog(
+                exams = visibleExams,
+                classes = accessibleClasses,
+                students = students,
+                initialExam = uploadTargetExam,
+                lockExamSelection = false,
+                onDismiss = { showUploadDialog = false },
+                onDownloadTemplate = onDownloadMarksTemplateClick,
+                onUploadMarks = onUploadMarksCsvClick
             )
         }
     }
@@ -539,10 +627,13 @@ fun EditMarksScreen(
     existingMarks: List<ExamMark>,
     onUpdateExamClick: (Exam) -> Unit,
     onSaveMarksClick: (List<ExamMark>) -> Unit,
+    onDownloadMarksTemplateClick: (Long) -> Unit = {},
+    onUploadMarksCsvClick: (Long, String, (Int, Int, String) -> Unit) -> Unit = { _, _, cb -> cb(0, 0, "") },
     onBackClick: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
     var showEditSubjectDialog by remember { mutableStateOf(false) }
+    var showUploadDialog by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     // Local state map of studentId -> Score String & Absent state
@@ -613,15 +704,32 @@ fun EditMarksScreen(
                         Text("Max Marks: ${exam.totalMarks} • Pass Marks: ${exam.passMarks}", fontSize = 11.sp, color = DarkText)
                     }
 
-                    OutlinedButton(
-                        onClick = { showEditSubjectDialog = true },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TealDark),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Edit Subject", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Button(
+                            onClick = { showUploadDialog = true },
+                            colors = ButtonDefaults.buttonColors(containerColor = TealPrimary),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("edit_marks_upload_csv_button")
+                        ) {
+                            Icon(Icons.Default.FileUpload, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("CSV", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        OutlinedButton(
+                            onClick = { showEditSubjectDialog = true },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = TealDark),
+                            shape = RoundedCornerShape(8.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Edit", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
@@ -772,6 +880,19 @@ fun EditMarksScreen(
                     onUpdateExamClick(updatedExam)
                     showEditSubjectDialog = false
                 }
+            )
+        }
+
+        if (showUploadDialog) {
+            UploadMarksDialog(
+                exams = listOf(exam),
+                classes = classes,
+                students = students,
+                initialExam = exam,
+                lockExamSelection = true,
+                onDismiss = { showUploadDialog = false },
+                onDownloadTemplate = onDownloadMarksTemplateClick,
+                onUploadMarks = onUploadMarksCsvClick
             )
         }
     }

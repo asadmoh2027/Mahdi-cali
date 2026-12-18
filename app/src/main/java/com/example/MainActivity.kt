@@ -294,6 +294,7 @@ class MainActivity : ComponentActivity() {
                         ExamsScreen(
                             exams = exams,
                             classes = classes,
+                            students = students,
                             currentUser = currentUser,
                             onAddExamClick = { classId, name, subject, total, pass, date ->
                                 viewModel.addExam(classId, name, subject, total, pass, date)
@@ -306,6 +307,12 @@ class MainActivity : ComponentActivity() {
                                 navController.navigate("edit_marks")
                             },
                             onDeleteExamClick = { id -> viewModel.deleteExam(id) },
+                            onDownloadMarksTemplateClick = { examId ->
+                                viewModel.downloadExamMarksTemplateCsv(context, examId)
+                            },
+                            onUploadMarksCsvClick = { examId, csvData, callback ->
+                                viewModel.uploadExamMarksFromCsv(examId, csvData, callback)
+                            },
                             onBackClick = { navController.popBackStack() }
                         )
                     }
@@ -331,6 +338,12 @@ class MainActivity : ComponentActivity() {
                                 onSaveMarksClick = { list ->
                                     viewModel.saveExamMarks(currentExam.id, list)
                                     navController.popBackStack()
+                                },
+                                onDownloadMarksTemplateClick = { examId ->
+                                    viewModel.downloadExamMarksTemplateCsv(context, examId)
+                                },
+                                onUploadMarksCsvClick = { examId, csvData, callback ->
+                                    viewModel.uploadExamMarksFromCsv(examId, csvData, callback)
                                 },
                                 onBackClick = { navController.popBackStack() }
                             )

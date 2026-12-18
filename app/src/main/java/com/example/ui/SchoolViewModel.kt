@@ -1896,6 +1896,84 @@ Hassan Barre Roble,Male,Hawa Noor,0635001122"""
         }
     }
 
+    fun downloadExamMarksTemplateCsv(context: Context, examId: Long) {
+        viewModelScope.launch {
+            val exam = exams.value.find { it.id == examId } ?: return@launch
+            val cls = classes.value.find { it.id == exam.classId }
+            val classStudents = students.value.filter { it.classId == exam.classId && it.status != "DELETED" }
+            val existingMarks = repository.getMarksListForExam(examId)
+            val csv = MarksCsvParser.buildTemplateCsv(classStudents, existingMarks)
+            val safeClass = (cls?.name ?: "class_${exam.classId}").replace(Regex("[^A-Za-z0-9_-]"), "_")
+            val safeSubject = exam.subject.ifBlank { exam.name }.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            val fileName = "marks_template_${safeClass}_${safeSubject}.csv"
+            shareCSVFile(context, fileName, csv)
+            _uiMessage.emit("Shaxda dhibcaha ($fileName) waa diyaar!")
+        }
+    }
+
+    fun uploadExamMarksFromCsv(
+        examId: Long,
+        csvData: String,
+        onResult: (savedCount: Int, errorCount: Int, message: String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val exam = exams.value.find { it.id == examId }
+            if (exam == null) {
+                onResult(0, 1, "Imtixaanka lama helin!")
+                return@launch
+            }
+            val classStudents = students.value.filter { it.classId == exam.classId && it.status != "DELETED" }
+            val parseResult = MarksCsvParser.parse(csvData, exam, classStudents)
+
+            if (parseResult.validRows.isEmpty()) {
+                val msg = if (parseResult.errors.isNotEmpty()) {
+                    "Wax dhibco sax ah lagama helin faylka (${parseResult.errors.size} khalad)."
+                } else {
+                    "Faylku wuu madhan yahay ama qaabkiisu ma saxna."
+                }
+                onResult(0, parseResult.errors.size, msg)
+                return@launch
+            }
+
+            val updatedBy = _currentUser.value?.fullName ?: "Teacher"
+            val nowStr = getCurrentDateTimeStr()
+            val marksToSave = parseResult.validRows.map { row ->
+                ExamMark(
+                    examId = exam.id,
+                    studentId = row.student.id,
+                    score = if (row.isAbsent) 0.0 else row.score,
+                    isAbsent = row.isAbsent,
+                    updatedAt = nowStr,
+                    updatedBy = updatedBy
+                )
+            }
+
+            // Transaction-safe upsert: merges with existing marks by studentId so other students are never erased
+            repository.saveExamMarks(marksToSave)
+
+            val clsName = classes.value.find { it.id == exam.classId }?.name ?: "Class"
+            val absentCount = marksToSave.count { it.isAbsent }
+            val validScores = marksToSave.filter { !it.isAbsent }.map { it.score }
+            val avgScore = if (validScores.isNotEmpty()) validScores.average() else 0.0
+            val skippedText = if (parseResult.errors.isNotEmpty()) ", La booday: ${parseResult.errors.size}" else ""
+
+            logAudit(
+                category = "GRADING",
+                title = "Upload CSV Dhibcaha: ${exam.name} (${exam.subject})",
+                className = clsName,
+                details = "${marksToSave.size} arday lagu shubay CSV (Celcelis: ${String.format(java.util.Locale.US, "%.1f", avgScore)}" +
+                    (if (absentCount > 0) ", Maqan: $absentCount" else "") + skippedText + ")"
+            )
+
+            triggerAutoInternetSync(getApplication(), forceImmediate = true)
+
+            val summaryMsg = "Si guul leh ayaa loogu kaydiyay ${marksToSave.size} arday!" +
+                if (parseResult.errors.isNotEmpty()) " (${parseResult.errors.size} sadar oo khalad ah waa la booday)." else ""
+            _uiMessage.emit(summaryMsg)
+            onResult(marksToSave.size, parseResult.errors.size, summaryMsg)
+        }
+    }
+
     fun addFee(classId: Long, studentId: Long, feeType: String, amount: Double, currency: String, dueDate: String, month: String, notes: String) {
         viewModelScope.launch {
             repository.insertFeeRecord(
