@@ -14,6 +14,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,6 +39,7 @@ fun ClassesScreen(
     onShiftSelected: (String) -> Unit = {},
     onAddClassClick: (String, String, String, String, String) -> Unit,
     onDeleteClassClick: (Long) -> Unit,
+    onExportClassBackupClick: (Long) -> Unit = {},
     onBackClick: () -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
@@ -234,9 +236,14 @@ fun ClassesScreen(
                                     }
                                 }
 
-                                if (isAdmin) {
-                                    IconButton(onClick = { classToDelete = cls }) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Delete", tint = FailRed)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(onClick = { onExportClassBackupClick(cls.id) }) {
+                                        Icon(Icons.Default.Info, contentDescription = "Manual Backup Class", tint = TealPrimary)
+                                    }
+                                    if (isAdmin) {
+                                        IconButton(onClick = { classToDelete = cls }) {
+                                            Icon(Icons.Default.Delete, contentDescription = "Delete", tint = FailRed)
+                                        }
                                     }
                                 }
                             }

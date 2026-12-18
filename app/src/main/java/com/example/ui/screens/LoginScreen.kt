@@ -55,7 +55,6 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var cloudSyncMessage by remember { mutableStateOf<String?>(null) }
-    var isSyncing by remember { mutableStateOf(false) }
     var isLoggingIn by remember { mutableStateOf(false) }
 
     val focusManager = LocalFocusManager.current
@@ -285,7 +284,6 @@ fun LoginScreen(
                             Text("🔐 GAL (LOGIN)", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
-
 
                     Spacer(modifier = Modifier.height(10.dp))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

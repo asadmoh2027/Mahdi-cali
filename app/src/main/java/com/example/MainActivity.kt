@@ -184,6 +184,9 @@ class MainActivity : ComponentActivity() {
                                     viewModel.softDeleteClass(cls)
                                 }
                             },
+                            onExportClassBackupClick = { classId ->
+                                viewModel.exportClassBackup(context, classId)
+                            },
                             onBackClick = { navController.popBackStack() }
                         )
                     }

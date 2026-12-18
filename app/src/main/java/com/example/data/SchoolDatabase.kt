@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
         Announcement::class,
         SyncQueue::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class SchoolDatabase : RoomDatabase() {
@@ -68,6 +68,14 @@ abstract class SchoolDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                try {
+                    db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_exam_marks_examId_studentId ON exam_marks(examId, studentId)")
+                } catch (e: Exception) {}
+            }
+        }
+
         fun getDatabase(context: Context, scope: CoroutineScope): SchoolDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -75,7 +83,7 @@ abstract class SchoolDatabase : RoomDatabase() {
                     SchoolDatabase::class.java,
                     "school_system_db"
                 )
-                .addMigrations(MIGRATION_6_7)
+                .addMigrations(MIGRATION_6_7, MIGRATION_7_8)
                 .fallbackToDestructiveMigrationOnDowngrade()
                 .addCallback(SchoolDatabaseCallback(scope))
                 .build()

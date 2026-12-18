@@ -240,7 +240,23 @@ class SchoolRepository(private val db: SchoolDatabase) {
     fun getAllExamMarks(): Flow<List<ExamMark>> = examDao.getAllExamMarks()
     fun getMarksForStudent(studentId: Long): Flow<List<ExamMark>> = examDao.getMarksForStudent(studentId)
     suspend fun getMark(examId: Long, studentId: Long): ExamMark? = examDao.getMark(examId, studentId)
-    suspend fun saveExamMarks(marks: List<ExamMark>) = examDao.insertMarks(marks)
+    suspend fun saveExamMarks(marks: List<ExamMark>) {
+        db.withTransaction {
+            if (marks.isEmpty()) return@withTransaction
+            val examId = marks.first().examId
+            val existing = examDao.getMarksListForExam(examId)
+            val existingMap = existing.associateBy { it.studentId }
+            val merged = marks.map { m ->
+                val prev = existingMap[m.studentId]
+                if (prev != null) {
+                    m.copy(id = prev.id, version = prev.version + 1)
+                } else {
+                    m
+                }
+            }
+            examDao.insertMarks(merged)
+        }
+    }
 
     // --- Fees ---
     fun getAllFees(): Flow<List<FeeRecord>> = feeDao.getAllFees()

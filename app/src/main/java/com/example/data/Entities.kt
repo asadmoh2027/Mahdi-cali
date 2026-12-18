@@ -1,6 +1,7 @@
 package com.example.data
 
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(tableName = "academic_years")
@@ -130,7 +131,10 @@ data class Exam(
     val updatedAt: String = ""
 )
 
-@Entity(tableName = "exam_marks")
+@Entity(
+    tableName = "exam_marks",
+    indices = [Index(value = ["examId", "studentId"], unique = true)]
+)
 data class ExamMark(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val examId: Long,
@@ -241,4 +245,6 @@ data class SyncQueue(
     val createdAt: Long = System.currentTimeMillis(),
     val status: String = "PENDING"
 )
+
+
 
